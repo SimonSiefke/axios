@@ -1994,6 +1994,39 @@ describe('supports http with nodejs', () => {
     }
   });
 
+  for (const maxRedirects of [0, 5]) {
+    it(`should close the request when an upload is destroyed after an early response (maxRedirects: ${maxRedirects})`, async () => {
+      const server = await startHTTPServer(
+        (req, res) => {
+          res.statusCode = 413;
+          res.end('too large');
+        },
+        { port: SERVER_PORT }
+      );
+      const agent = new http.Agent({ keepAlive: true });
+      const upload = new stream.PassThrough();
+      upload.write('chunk');
+
+      try {
+        const { status, data, request } = await axios.post(
+          `http://localhost:${server.address().port}/`,
+          upload,
+          { httpAgent: agent, maxRedirects, validateStatus: null }
+        );
+
+        assert.strictEqual(status, 413);
+        assert.strictEqual(data, 'too large');
+        assert.strictEqual(request.destroyed, false);
+
+        await new Promise((resolve) => upload.once('close', resolve).destroy());
+        assert.strictEqual(request.destroyed, true);
+      } finally {
+        agent.destroy();
+        await stopHTTPServer(server);
+      }
+    });
+  }
+
   it('should enforce maxContentLength for streamed responses', async () => {
     const size = 2 * 1024 * 1024;
     const body = Buffer.alloc(size, 0x63);
