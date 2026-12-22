@@ -55,4 +55,23 @@ describe('fetch adapter stream cleanup', () => {
       await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
     });
   }
+
+  for (const responseType of ['stream', 'response']) {
+    it(`removes the abort listener after a ${responseType} response without a body`, async () => {
+      const { signal } = new AbortController();
+      const add = vi.spyOn(signal, 'addEventListener');
+      const remove = vi.spyOn(signal, 'removeEventListener');
+
+      const { status } = await axios.get('http://localhost/empty', {
+        adapter: 'fetch',
+        responseType,
+        signal,
+        env: { Request: null, fetch: async () => new Response(null, { status: 204 }) },
+      });
+
+      expect(status).toBe(204);
+      expect(add).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(...add.mock.calls[0].slice(0, 2)));
+    });
+  }
 });
