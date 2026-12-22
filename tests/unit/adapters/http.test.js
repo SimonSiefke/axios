@@ -2028,6 +2028,35 @@ describe('supports http with nodejs', () => {
     }
   });
 
+  it('should close the connection when a streamed response with maxContentLength is destroyed unread', async () => {
+    let closed;
+    const connectionClosed = new Promise((resolve) => {
+      closed = resolve;
+    });
+    const server = await startHTTPServer(
+      (req, res) => {
+        req.socket.once('close', closed);
+        res.write('chunk');
+      },
+      { port: SERVER_PORT }
+    );
+    const agent = new http.Agent({ keepAlive: true });
+
+    try {
+      const response = await axios.get(`http://localhost:${server.address().port}/`, {
+        responseType: 'stream',
+        maxContentLength: 1024,
+        httpAgent: agent,
+      });
+
+      response.data.destroy();
+      await connectionClosed;
+    } finally {
+      agent.destroy();
+      await stopHTTPServer(server);
+    }
+  });
+
   it('should allow streamed responses under maxContentLength', async () => {
     const body = Buffer.alloc(512, 0x64);
     const server = await startHTTPServer(
